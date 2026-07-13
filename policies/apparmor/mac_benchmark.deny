@@ -1,0 +1,63 @@
+# AppArmor profile: mac_benchmark.deny
+# =====================================
+# Loaded for DENY benchmarks. Explicitly blocks the three measured operations
+# so the LSM denial path is exercised.
+#
+# Install (handled automatically by run_experiment.sh):
+#   sudo cp policies/apparmor/mac_benchmark.deny /etc/apparmor.d/mac_benchmark_deny
+#   sudo apparmor_parser -r /etc/apparmor.d/mac_benchmark_deny
+#   sudo aa-enforce /etc/apparmor.d/mac_benchmark_deny
+#
+# Verify:  sudo aa-status | grep mac_benchmark
+#
+# The profile attaches to the binary's absolute path. Update if you install
+# the binary elsewhere.
+
+#include <tunables/global>
+
+profile mac_benchmark_deny /usr/local/bin/mac_benchmark flags=(attach_disconnected) {
+  #include <abstractions/base>
+
+  # Binary + libraries + minimal config needed to start and write results.
+  /usr/local/bin/mac_benchmark mr,
+  /lib/** rm,
+  /usr/lib/** rm,
+  /etc/ld.so.cache r,
+  /etc/ld.so.conf r,
+  /etc/ld.so.conf.d/ r,
+  /etc/ld.so.conf.d/** r,
+  /etc/nsswitch.conf r,
+  /etc/passwd r,
+  /etc/group r,
+
+  # Output CSV locations
+  owner /tmp/** rwk,
+  /tmp/** rwk,
+  owner /home/**/results/** rwk,
+  owner @{HOME}/** rwk,
+  /results/** rwk,
+  /var/tmp/** rwk,
+
+  # Allow forking the harness child processes (ptrace/setuid benchmarks)
+  signal (send,receive),
+
+  # ===========================================================
+  # DENIAL RULES — what the DENY benchmark measures.
+  # Explicit deny rules take precedence over any allow.
+  # ===========================================================
+
+  # Block network (bench_network DENY)
+  deny network tcp,
+  deny network udp,
+  deny network inet stream,
+  deny network inet dgram,
+
+  # Block ptrace (bench_ptrace DENY)
+  deny ptrace (read,trace,tracedby,readby),
+
+  # Block setuid/setgid capability (bench_setuid DENY).
+  # Note: we do NOT grant 'capability setuid' anywhere, and this explicit
+  # deny ensures the seteuid() transition is refused by AppArmor.
+  deny capability setuid,
+  deny capability setgid,
+}

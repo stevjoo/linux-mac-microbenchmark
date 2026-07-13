@@ -4,19 +4,37 @@
 #include <sys/wait.h>
 #include <signal.h>
 
-// Measures ptrace() ATTACH + PEEKDATA + DETACH latency.
-// LSM hooks exercised: security_ptrace_access_check()
+// Measures ptrace() PTRACE_ATTACH latency only (not the full lifecycle).
+// LSM hook: security_ptrace_access_check()
 //
-// A fresh child process is forked each iteration to guarantee a clean
-// state. The total ATTACH→PEEK→DETACH sequence is timed as one unit
-// because it represents the full lifecycle of a debugging operation.
+// Design rationale: only ATTACH triggers the LSM access_check hook.
+// PEEKDATA and DETACH on an already-attached process do NOT re-run the
+// MAC check (the access decision is cached for the duration of the trace).
+// Measuring only ATTACH isolates the MAC overhead from unrelated kernel work.
 //
-// ALLOW: ptrace permitted by policy; attach succeeds.
-// DENY:  policy blocks ptrace; PTRACE_ATTACH returns EPERM.
+// A single long-lived child process is reused across all iterations to avoid
+// fork() cost dominating the measurements. The child sits in pause() waiting
+// for signals. After each ATTACH, we cleanly DETACH (outside the timed window)
+// so the next iteration can ATTACH again.
+//
+// ALLOW: ptrace permitted by policy; ATTACH returns 0.
+// DENY:  ptrace blocked by policy; ATTACH returns -1 with errno EPERM/EACCES.
+
+static int validate_outcome(policy_decision_t expected, long ret, int err) {
+    if (expected == POLICY_ALLOW) {
+        return (ret == 0) ? 1 : 0;
+    } else {
+        return (ret < 0 && (err == EPERM || err == EACCES)) ? 1 : 0;
+    }
+}
 
 static pid_t create_target(void) {
     pid_t pid = fork();
-    if (pid == 0) { while (1) pause(); _exit(0); }
+    if (pid == 0) {
+        // Child: sit indefinitely waiting for ptrace operations
+        while (1) pause();
+        _exit(0);
+    }
     return pid;
 }
 
@@ -25,38 +43,41 @@ int bench_ptrace(bench_run_t *run) {
 
     bench_run_warmup(BENCH_PTRACE, WARMUP_ITERATIONS);
 
+    // Single target child reused across all iterations
+    pid_t target = create_target();
+    if (target < 0) {
+        fprintf(stderr, "[ptrace] fork failed: %s\n", strerror(errno));
+        return -1;
+    }
+    // Let the child fully settle into its pause() loop
+    usleep(10000);  // 10ms
+
     for (uint32_t i = 0; i < run->iterations; i++) {
         if (run->mode == MODE_DELAYED) sleep(DELAYED_SLEEP_SEC);
 
-        pid_t target = create_target();
-        if (target < 0) {
-            run->samples[i] = (sample_t){ 0, -1, errno };
-            continue;
-        }
-        usleep(1000); // let child enter pause()
-
+        // ===== TIMED WINDOW: only PTRACE_ATTACH =====
         uint64_t t0 = get_time_ns();
-
         long ret = ptrace(PTRACE_ATTACH, target, NULL, NULL);
-        int  saved_errno = errno;
+        uint64_t t1 = get_time_ns();
+        int saved_errno = errno;
+        // ===== END TIMED WINDOW =====
 
+        // If attach succeeded, clean up outside the timed window
         if (ret == 0) {
             int ws;
-            waitpid(target, &ws, 0);
-            ptrace(PTRACE_PEEKDATA, target, (void *)0, NULL);
-            ptrace(PTRACE_DETACH,   target, NULL, NULL);
-            saved_errno = errno;
+            waitpid(target, &ws, 0);  // wait for SIGSTOP delivered by ATTACH
+            ptrace(PTRACE_DETACH, target, NULL, NULL);
         }
-
-        uint64_t t1 = get_time_ns();
-
-        kill(target, SIGKILL);
-        waitpid(target, NULL, 0);
 
         run->samples[i].latency_ns  = t1 - t0;
         run->samples[i].syscall_ret = (int)ret;
         run->samples[i].errno_val   = saved_errno;
+        run->samples[i].outcome_ok  = validate_outcome(run->policy, ret, saved_errno);
     }
+
+    // Cleanup: terminate the target child
+    kill(target, SIGKILL);
+    waitpid(target, NULL, 0);
 
     bench_compute_stats(run);
     return 0;

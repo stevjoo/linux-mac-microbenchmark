@@ -1,6 +1,5 @@
 #include "benchmark.h"
 
-// Comparator for qsort
 int compare_uint64(const void *a, const void *b) {
     uint64_t x = *(const uint64_t *)a;
     uint64_t y = *(const uint64_t *)b;
@@ -25,6 +24,15 @@ void bench_compute_stats(bench_run_t *run) {
 
     uint32_t n = run->iterations;
 
+    // Count outcome validation results across all samples (before outlier removal)
+    uint64_t expected_n = 0, unexpected_n = 0;
+    for (uint32_t i = 0; i < n; i++) {
+        if (run->samples[i].outcome_ok) expected_n++;
+        else unexpected_n++;
+    }
+    run->stats.expected_outcomes   = expected_n;
+    run->stats.unexpected_outcomes = unexpected_n;
+
     uint64_t *tmp = malloc(n * sizeof(uint64_t));
     if (!tmp) return;
     for (uint32_t i = 0; i < n; i++) tmp[i] = run->samples[i].latency_ns;
@@ -44,8 +52,12 @@ void bench_compute_stats(bench_run_t *run) {
     uint64_t valid_n = 0, outlier_n = 0;
     for (uint32_t i = 0; i < n; i++) {
         double v = (double)run->samples[i].latency_ns;
-        if (v >= lo && v <= hi) clean[valid_n++] = run->samples[i].latency_ns;
-        else                    outlier_n++;
+        // Only include samples that are both non-outlier AND had expected outcome
+        if (v >= lo && v <= hi && run->samples[i].outcome_ok) {
+            clean[valid_n++] = run->samples[i].latency_ns;
+        } else if (v < lo || v > hi) {
+            outlier_n++;
+        }
     }
 
     run->stats.valid_samples    = valid_n;

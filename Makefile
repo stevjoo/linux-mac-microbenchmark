@@ -24,16 +24,15 @@ $(TARGET): $(OBJS)
 %.o: %.c
 	$(CC) $(CFLAGS) -c -o $@ $<
 
-run: $(TARGET)
-	sudo ./$(TARGET) --iters 10000 --outdir results
-
-quick: $(TARGET)
-	sudo ./$(TARGET) --iters 100 --mode continuous --policy allow --outdir results_quick
+install: $(TARGET)
+	sudo cp $(TARGET) /usr/local/bin/$(TARGET)
+	sudo chmod 755 /usr/local/bin/$(TARGET)
+	@echo "Installed to /usr/local/bin/$(TARGET)"
 
 clean:
 	find src -name "*.o" -delete && rm -f $(TARGET)
 
 distclean: clean
-	rm -rf results/ results_quick/
+	rm -rf results/
 
-.PHONY: all run quick clean distclean
+.PHONY: all install clean distclean

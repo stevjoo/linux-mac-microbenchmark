@@ -1,0 +1,56 @@
+# AppArmor profile: mac_benchmark.allow
+# ======================================
+# Loaded for ALLOW benchmarks. Permits all three measured operations.
+#
+# Loading SOME profile (even a permissive one) is required so the LSM hook
+# runs the policy-evaluation path. With no profile attached, the AppArmor
+# hook returns almost immediately and you measure only hook entry/exit cost,
+# not real policy evaluation.
+#
+# Install (handled automatically by run_experiment.sh):
+#   sudo cp policies/apparmor/mac_benchmark.allow /etc/apparmor.d/mac_benchmark_allow
+#   sudo apparmor_parser -r /etc/apparmor.d/mac_benchmark_allow
+#   sudo aa-enforce /etc/apparmor.d/mac_benchmark_allow
+
+#include <tunables/global>
+
+profile mac_benchmark_allow /usr/local/bin/mac_benchmark flags=(attach_disconnected) {
+  #include <abstractions/base>
+  #include <abstractions/nameservice>
+
+  # Capabilities used by the benchmark
+  capability sys_ptrace,
+  capability setuid,
+  capability setgid,
+  capability dac_override,
+
+  # Binary + libraries
+  /usr/local/bin/mac_benchmark mr,
+  /lib/** rm,
+  /usr/lib/** rm,
+  /etc/ld.so.cache r,
+  /etc/ld.so.conf r,
+  /etc/ld.so.conf.d/ r,
+  /etc/ld.so.conf.d/** r,
+  /etc/nsswitch.conf r,
+  /etc/passwd r,
+  /etc/group r,
+
+  # Output CSV locations
+  owner /tmp/** rwk,
+  /tmp/** rwk,
+  owner /home/**/results/** rwk,
+  owner @{HOME}/** rwk,
+  /results/** rwk,
+  /var/tmp/** rwk,
+
+  # ===========================================================
+  # ALLOW the measured operations
+  # ===========================================================
+  network tcp,
+  network udp,
+  network inet stream,
+  network inet dgram,
+  ptrace (read,trace,tracedby,readby),
+  signal (send,receive),
+}

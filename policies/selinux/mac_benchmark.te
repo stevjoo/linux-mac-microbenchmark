@@ -1,0 +1,119 @@
+# SELinux policy module: mac_benchmark.te
+# ========================================
+# Defines a confined domain 'mac_benchmark_t' for the benchmark binary.
+# A boolean 'mac_benchmark_deny_mode' switches between ALLOW and DENY:
+#
+#   - Boolean OFF (default): network, ptrace, and setuid are PERMITTED
+#                            -> use for ALLOW measurements
+#   - Boolean ON           : those permissions are NOT granted, so SELinux
+#                            denies them by default
+#                            -> use for DENY measurements
+#
+# This works because SELinux is default-deny: a permission that is not
+# explicitly allowed is refused, and the refusal is logged to the audit log.
+# We therefore wrap the grants in `if (!mac_benchmark_deny_mode)`.
+#
+# Build & install (see Makefile):
+#   make && sudo make install
+#   sudo restorecon -v /usr/local/bin/mac_benchmark
+#
+# Toggle modes:
+#   sudo setsebool mac_benchmark_deny_mode off   # ALLOW runs
+#   sudo setsebool mac_benchmark_deny_mode on    # DENY runs
+#
+# Verify the binary is labeled and transitions correctly:
+#   ls -Z /usr/local/bin/mac_benchmark     -> ...:mac_benchmark_exec_t:...
+#   runcon -t mac_benchmark_t ... (the run_experiment.sh handles this)
+
+policy_module(mac_benchmark, 1.0.0)
+
+require {
+    type unconfined_t;
+    type tmp_t;
+    type user_home_t;
+    role unconfined_r;
+    role sysadm_r;
+    attribute domain;
+}
+
+########################################
+# Types
+########################################
+type mac_benchmark_t;
+type mac_benchmark_exec_t;
+
+# Make these proper domain/file types
+typeattribute mac_benchmark_t domain;
+files_type(mac_benchmark_exec_t)
+
+########################################
+# Domain transition from an interactive shell
+########################################
+# Allow the unconfined user domain (a normal root/sudo shell on a targeted
+# policy) to transition into mac_benchmark_t when executing the labeled binary.
+# We also permit running it manually via runcon for testing.
+allow unconfined_t mac_benchmark_t:process { transition };
+allow unconfined_t mac_benchmark_exec_t:file { read execute getattr open map };
+allow mac_benchmark_t mac_benchmark_exec_t:file { entrypoint read execute getattr open map };
+type_transition unconfined_t mac_benchmark_exec_t:process mac_benchmark_t;
+role unconfined_r types mac_benchmark_t;
+role sysadm_r types mac_benchmark_t;
+
+########################################
+# Boolean: deny mode toggle
+########################################
+gen_tunable(mac_benchmark_deny_mode, false)
+
+########################################
+# Privileges always required (regardless of mode)
+########################################
+allow mac_benchmark_t self:process { fork sigchld signal getsched setsched };
+allow mac_benchmark_t self:fifo_file rw_fifo_file_perms;
+allow mac_benchmark_t self:unix_stream_socket create_stream_socket_perms;
+
+# Read shared libraries, ld.so, /etc, localization, passwd
+files_read_etc_files(mac_benchmark_t)
+libs_use_ld_so(mac_benchmark_t)
+libs_use_shared_libs(mac_benchmark_t)
+miscfiles_read_localization(mac_benchmark_t)
+auth_read_passwd(mac_benchmark_t)
+
+# Write CSV output to /tmp and to the user's home directory
+files_manage_generic_tmp_files(mac_benchmark_t)
+allow mac_benchmark_t tmp_t:dir { add_name remove_name write search open read getattr };
+allow mac_benchmark_t tmp_t:file { create write open read getattr unlink };
+userdom_manage_user_home_content_files(mac_benchmark_t)
+allow mac_benchmark_t user_home_t:dir { add_name remove_name write search open read getattr };
+allow mac_benchmark_t user_home_t:file { create write open read getattr unlink };
+
+########################################
+# The three measured permissions, granted ONLY in ALLOW mode
+# (boolean off). In DENY mode (boolean on) they are absent, so
+# SELinux denies and logs the denial.
+########################################
+tunable_policy(`!mac_benchmark_deny_mode',`
+    # --- network (socket + connect) ---
+    allow mac_benchmark_t self:tcp_socket create_stream_socket_perms;
+    allow mac_benchmark_t self:udp_socket create_socket_perms;
+    corenet_tcp_connect_all_ports(mac_benchmark_t)
+    corenet_tcp_sendrecv_generic_port(mac_benchmark_t)
+    corenet_all_recvfrom_unlabeled(mac_benchmark_t)
+
+    # --- ptrace (attach to own children) ---
+    allow mac_benchmark_t self:process ptrace;
+    allow mac_benchmark_t mac_benchmark_t:process ptrace;
+
+    # --- setuid (privilege transition) ---
+    allow mac_benchmark_t self:capability { setuid setgid };
+')
+
+########################################
+# In DENY mode we still let the process create the unix pipe + fork the
+# child (needed for the setuid/ptrace harness to even run and then BE denied),
+# but we do NOT grant tcp_socket/ptrace/setuid, so each is denied + logged.
+########################################
+tunable_policy(`mac_benchmark_deny_mode',`
+    # Intentionally empty: absence of the grants above => default deny.
+    # The harness still runs because the always-required privileges
+    # (fork, fifo, unix_stream_socket) are granted unconditionally above.
+')
