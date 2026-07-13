@@ -8,7 +8,7 @@ The framework auto-detects the active MAC by reading `/sys/kernel/security/lsm` 
 
 ## What this framework measures
 
-Each run measures the latency of a system call under one MAC, enforcing an explicit policy decision (allow or deny). Every iteration is validated: if the syscall outcome doesn't match the expected decision, it is flagged. This catches the most common pitfall in MAC benchmarking — running a "deny" experiment with no policy actually loaded.
+Each run measures the latency of a system call under one MAC, enforcing an explicit policy decision (allow or deny). Every iteration is validated: if the syscall outcome doesn't match the expected decision, it is flagged. This catches the most common pitfall in MAC benchmarking - running a "deny" experiment with no policy actually loaded.
 
 ### Benchmark categories
 
@@ -22,15 +22,15 @@ Each run measures the latency of a system call under one MAC, enforcing an expli
 
 | Mode | Description |
 |------|-------------|
-| `continuous` | Back-to-back iterations — steady-state, warm-cache latency |
-| `delayed` | 10s sleep between iterations — cold CPU caches and TLB |
+| `continuous` | Back-to-back iterations - steady-state, warm-cache latency |
+| `delayed` | 10s sleep between iterations - cold CPU caches and TLB |
 
 ### Policy decisions
 
 | Decision | What's measured |
 |----------|-----------------|
-| `allow` | MAC permits the syscall — permit-path overhead |
-| `deny` | MAC blocks the syscall — rejection-path overhead |
+| `allow` | MAC permits the syscall - permit-path overhead |
+| `deny` | MAC blocks the syscall - rejection-path overhead |
 
 ---
 
@@ -49,8 +49,7 @@ On Leap 16:
 - **SELinux** is the default MAC (enforcing, production-grade policy)
 - **AppArmor** is supported and installed manually (`zypper in -t pattern apparmor`)
 
-The benchmark also runs on Ubuntu (AppArmor) or Fedora (SELinux), but a
-single-OS comparison on Leap 16 gives the cleanest results.
+
 
 ---
 
@@ -102,14 +101,14 @@ And on the Windows host:
 
 ### Why this is still valid despite running in a VM
 
-The benchmark reports **relative** overhead — `(mean_MAC − mean_baseline) / mean_baseline`. Any fixed cost added by the hypervisor appears in both the baseline and the MAC runs, so it cancels out in the ratio. Residual noise from host preemption is removed by IQR outlier filtering and absorbed by the large iteration count (10,000). The measured overhead percentages are therefore comparable to what you would get on bare metal, even though the absolute nanosecond values are higher.
+The benchmark reports **relative** overhead - `(mean_MAC − mean_baseline) / mean_baseline`. Any fixed cost added by the hypervisor appears in both the baseline and the MAC runs, so it cancels out in the ratio. Residual noise from host preemption is removed by IQR outlier filtering and absorbed by the large iteration count (10,000). The measured overhead percentages are therefore comparable to what you would get on bare metal, even though the absolute nanosecond values are higher.
 
 ---
 
 ## Quick start
 
 ```bash
-git clone <repo-url> mac-overhead-benchmark
+git clone https://github.com/stevjoo/mac-overhead-benchmark
 cd mac-overhead-benchmark
 
 # One-time setup: installs deps, AppArmor pattern, SELinux devel tools
@@ -125,7 +124,7 @@ sudo make install
 ## Running the experiment on Leap 16
 
 Switching the active MAC on Leap 16 requires editing GRUB and rebooting, so the
-full experiment spans **three boots** — one per MAC. The framework handles this
+full experiment spans **three boots** - one per MAC. The framework handles this
 with a reboot-aware runner: each time you run it, it detects the currently active
 MAC and runs that phase, loading the correct allow/deny policy automatically.
 
@@ -188,9 +187,9 @@ sudo ./mac_benchmark [OPTIONS]
 | `--bench TYPE` | `all` `network` `ptrace` `setuid` | `all` | Benchmark category |
 | `--mode MODE` | `all` `continuous` `delayed` | `all` | Execution mode |
 | `--policy POL` | `all` `allow` `deny` | `all` | Policy decision |
-| `--help` | — | — | Show help |
+| `--help` | - | - | Show help |
 
-There is no `--mac` flag — the active MAC is detected at runtime.
+There is no `--mac` flag - the active MAC is detected at runtime.
 
 ---
 
@@ -306,7 +305,7 @@ meaningful (a non-root process attempting escalation is rejected).
 
 ---
 
-## Limitations (for the thesis "Threats to Validity" section)
+## Limitations
 
 - Running inside a VM introduces hypervisor preemption noise, mitigated by IQR
   filtering and large iteration counts.
