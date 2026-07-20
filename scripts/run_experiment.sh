@@ -39,8 +39,8 @@ done
 
 log() { echo "[$(date '+%H:%M:%S')] $*"; }
 
-# Build + install binary if needed
-[[ -f "$BINARY" ]] || { log "Binary not found — running make..."; make; }
+log "Building and updating $BINARY_INSTALLED..."
+make
 cp "$BINARY" "$BINARY_INSTALLED"
 chmod 755 "$BINARY_INSTALLED"
 

@@ -46,14 +46,18 @@ int csv_write_summary(bench_run_t **runs, int n_runs, const char *outdir) {
     char path[512];
     snprintf(path, sizeof(path), "%s/summary.csv", outdir);
 
-    FILE *fp = fopen(path, "w");
+    FILE *fp = fopen(path, "a");
     if (!fp) { fprintf(stderr, "[csv] cannot open %s: %s\n", path, strerror(errno)); return -1; }
 
-    fprintf(fp, "label,mac_type,category,mode,policy,iterations,"
-                "valid_samples,outliers_removed,"
-                "expected_outcomes,unexpected_outcomes,"
-                "mean_ns,median_ns,stddev_ns,min_ns,max_ns,p95_ns,p99_ns,"
-                "kernel_ver,distro,timestamp\n");
+    // Only write header if file is empty
+    long pos = ftell(fp);
+    if (pos == 0) {
+        fprintf(fp, "label,mac_type,category,mode,policy,iterations,"
+                    "valid_samples,outliers_removed,"
+                    "expected_outcomes,unexpected_outcomes,"
+                    "mean_ns,median_ns,stddev_ns,min_ns,max_ns,p95_ns,p99_ns,"
+                    "kernel_ver,distro,timestamp\n");
+    }
 
     for (int r = 0; r < n_runs; r++) {
         bench_run_t *run = runs[r];

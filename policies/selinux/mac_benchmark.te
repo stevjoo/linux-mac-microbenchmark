@@ -28,6 +28,7 @@ miscfiles_read_localization(mac_benchmark_t)
 auth_read_passwd(mac_benchmark_t)
 files_manage_generic_tmp_files(mac_benchmark_t)
 userdom_manage_user_home_content_files(mac_benchmark_t)
+corenet_all_recvfrom_unlabeled(mac_benchmark_t)
 
 ########################################
 # ALLOW mode (boolean off)
@@ -37,7 +38,6 @@ tunable_policy(`!mac_benchmark_deny_mode',`
     allow mac_benchmark_t self:udp_socket create_socket_perms;
     corenet_tcp_connect_all_ports(mac_benchmark_t)
     corenet_tcp_sendrecv_generic_port(mac_benchmark_t)
-    corenet_all_recvfrom_unlabeled(mac_benchmark_t)
     allow mac_benchmark_t self:process ptrace;
     allow mac_benchmark_t mac_benchmark_t:process ptrace;
     allow mac_benchmark_t self:capability { setuid setgid };

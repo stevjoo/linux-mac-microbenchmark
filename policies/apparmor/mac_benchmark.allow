@@ -44,6 +44,12 @@ profile mac_benchmark_allow /usr/local/bin/mac_benchmark flags=(attach_disconnec
   /results/** rwk,
   /var/tmp/** rwk,
 
+  # System info inspection
+  /sys/kernel/security/** r,
+  /sys/fs/selinux/** r,
+  /sys/devices/system/cpu/** r,
+  /sys/devices/system/cpu/ r,
+
   # ===========================================================
   # ALLOW the measured operations
   # ===========================================================

@@ -111,7 +111,7 @@ The benchmark reports **relative** overhead - `(mean_MAC − mean_baseline) / me
 git clone https://github.com/stevjoo/mac-overhead-benchmark
 cd mac-overhead-benchmark
 
-# One-time setup: installs deps, AppArmor pattern, SELinux devel tools
+# One-time setup: installs deps, AppArmor pattern, SELinux devel tools (--replacefiles avoids flatpak-selinux conflict)
 sudo bash scripts/setup_leap16.sh
 
 # Build and install the binary
@@ -143,6 +143,9 @@ sudo bash scripts/run_experiment.sh
 sudo bash scripts/switch_mac.sh baseline && sudo reboot
 # after reboot:
 sudo bash scripts/run_experiment.sh
+
+> [!WARNING]  
+> **Execution Time:** The `run_experiment.sh` script runs both *Continuous* and *Delayed* benchmarks. The delayed phase sleeps for 10 seconds per iteration (100 iterations per test) to ensure cold CPU caches. This means the script will appear completely frozen/silent for about **50 minutes** per MAC phase. **Do not interrupt it**; just let it finish.
 
 # ---- Analyze all three ----
 python3 scripts/analyze_results.py --indir results/combined/

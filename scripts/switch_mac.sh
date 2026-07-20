@@ -29,10 +29,10 @@ fi
 # Determine the security= argument string for each target
 case "$TARGET" in
     selinux)
-        SEC_ARGS="security=selinux selinux=1 enforcing=1"
+        SEC_ARGS="security=selinux selinux=1 enforcing=1 apparmor=0"
         ;;
     apparmor)
-        SEC_ARGS="security=apparmor"
+        SEC_ARGS="security=apparmor apparmor=1 selinux=0"
         # Make sure AppArmor is installed before switching to it
         if ! command -v aa-status &>/dev/null; then
             echo "AppArmor not installed. Installing pattern..."
@@ -40,9 +40,7 @@ case "$TARGET" in
         fi
         ;;
     baseline)
-        # No major MAC: only the default capability module loads.
-        # This gives the no-MAC baseline for overhead calculation.
-        SEC_ARGS="security="
+        SEC_ARGS="security=none selinux=0 apparmor=0"
         ;;
     *)
         echo "error: unknown target '$TARGET' (use selinux|apparmor|baseline)"
@@ -75,7 +73,7 @@ CLEANED=$(echo "$VALUE" | sed -E \
     -e 's/^ //' -e 's/ $//')
 
 # Build the new value
-if [[ -n "$SEC_ARGS" && "$TARGET" != "baseline" ]]; then
+if [[ -n "$SEC_ARGS" ]]; then
     NEW_VALUE="$CLEANED $SEC_ARGS"
 else
     NEW_VALUE="$CLEANED"
@@ -90,7 +88,13 @@ echo "  $NEW_VALUE"
 
 # Rebuild GRUB config
 echo "Rebuilding GRUB config..."
-grub2-mkconfig -o /boot/grub2/grub.cfg
+grub2-mkconfig -o /boot/grub2/grub.cfg 2>/dev/null || true
+if [ -d /boot/efi/EFI/opensuse ]; then
+    grub2-mkconfig -o /boot/efi/EFI/opensuse/grub.cfg 2>/dev/null || true
+fi
+if command -v pbl &>/dev/null; then
+    pbl --install 2>/dev/null || true
+fi
 
 echo ""
 echo "=========================================================="

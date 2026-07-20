@@ -38,6 +38,12 @@ profile mac_benchmark_deny /usr/local/bin/mac_benchmark flags=(attach_disconnect
   /results/** rwk,
   /var/tmp/** rwk,
 
+  # System info inspection
+  /sys/kernel/security/** r,
+  /sys/fs/selinux/** r,
+  /sys/devices/system/cpu/** r,
+  /sys/devices/system/cpu/ r,
+
   # Allow forking the harness child processes (ptrace/setuid benchmarks)
   signal (send,receive),
 

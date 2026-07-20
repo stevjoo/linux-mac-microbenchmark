@@ -65,8 +65,16 @@ int bench_ptrace(bench_run_t *run) {
         // If attach succeeded, clean up outside the timed window
         if (ret == 0) {
             int ws;
-            waitpid(target, &ws, 0);  // wait for SIGSTOP delivered by ATTACH
-            ptrace(PTRACE_DETACH, target, NULL, NULL);
+            while (waitpid(target, &ws, WUNTRACED) < 0) {
+                if (errno != EINTR) break;
+            }
+            // Ensure we only detach if it actually stopped
+            if (WIFSTOPPED(ws)) {
+                ptrace(PTRACE_DETACH, target, NULL, NULL);
+            } else {
+                ptrace(PTRACE_DETACH, target, NULL, NULL);
+                kill(target, SIGCONT);
+            }
         }
 
         run->samples[i].latency_ns  = t1 - t0;

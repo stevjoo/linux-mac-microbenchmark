@@ -23,12 +23,13 @@ void sysinfo_get_mac_type(char *buf, size_t len) {
                 raw[--rlen] = '\0';
 
             const char *noise[] = { "capability", "lockdown", "yama", "integrity",
-                                    "bpf", "ima", "evm", NULL };
+                                    "bpf", "ima", "evm", "landlock", NULL };
             char filtered[512] = {0};
             char tmp[512];
             snprintf(tmp, sizeof(tmp), "%s", raw);
 
-            char *tok = strtok(tmp, ",");
+            char *saveptr = NULL;
+            char *tok = strtok_r(tmp, ",", &saveptr);
             while (tok) {
                 int skip = 0;
                 for (int i = 0; noise[i]; i++) {
@@ -38,7 +39,7 @@ void sysinfo_get_mac_type(char *buf, size_t len) {
                     if (filtered[0]) strncat(filtered, "+", sizeof(filtered) - strlen(filtered) - 1);
                     strncat(filtered, tok, sizeof(filtered) - strlen(filtered) - 1);
                 }
-                tok = strtok(NULL, ",");
+                tok = strtok_r(NULL, ",", &saveptr);
             }
             fclose(fp);
 
@@ -50,30 +51,16 @@ void sysinfo_get_mac_type(char *buf, size_t len) {
                     int ok = fscanf(ef, "%d", &e);
                     fclose(ef);
                     if (ok == 1 && e == 0) {
-                        // Rename selinux -> selinux-permissive in the output
-                        char rewritten[512] = {0};
-                        char *p = strtok(filtered, "+");
-                        while (p) {
-                            if (rewritten[0]) strncat(rewritten, "+",
-                                sizeof(rewritten) - strlen(rewritten) - 1);
-                            if (strcmp(p, "selinux") == 0)
-                                strncat(rewritten, "selinux-permissive",
-                                        sizeof(rewritten) - strlen(rewritten) - 1);
-                            else
-                                strncat(rewritten, p,
-                                        sizeof(rewritten) - strlen(rewritten) - 1);
-                            p = strtok(NULL, "+");
-                        }
-                        snprintf(buf, len, "%s", rewritten);
+                        snprintf(buf, len, "selinux-permissive");
                         return;
                     }
                 }
             }
 
-            // Check AppArmor enforce status: if all profiles are in complain
-            // mode, we should not call this "apparmor"
+            // Check AppArmor status
             if (strstr(filtered, "apparmor")) {
                 FILE *ap = fopen("/sys/kernel/security/apparmor/profiles", "r");
+                if (!ap) ap = fopen("/sys/kernel/security/apparmor/policy/profiles", "r");
                 if (ap) {
                     char line[256];
                     int has_enforce = 0;
@@ -82,21 +69,7 @@ void sysinfo_get_mac_type(char *buf, size_t len) {
                     }
                     fclose(ap);
                     if (!has_enforce) {
-                        // Mark as apparmor-complain in output
-                        char rewritten[512] = {0};
-                        char *p = strtok(filtered, "+");
-                        while (p) {
-                            if (rewritten[0]) strncat(rewritten, "+",
-                                sizeof(rewritten) - strlen(rewritten) - 1);
-                            if (strcmp(p, "apparmor") == 0)
-                                strncat(rewritten, "apparmor-complain",
-                                        sizeof(rewritten) - strlen(rewritten) - 1);
-                            else
-                                strncat(rewritten, p,
-                                        sizeof(rewritten) - strlen(rewritten) - 1);
-                            p = strtok(NULL, "+");
-                        }
-                        snprintf(buf, len, "%s", rewritten);
+                        snprintf(buf, len, "apparmor-complain");
                         return;
                     }
                 }

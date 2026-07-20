@@ -31,7 +31,7 @@ zypper install -y gcc make git pkg-config
 
 echo ""
 echo "=== SELinux tooling (default MAC on Leap 16) ==="
-zypper install -y \
+zypper install -y --replacefiles \
     selinux-policy-devel \
     policycoreutils \
     policycoreutils-python-utils \
@@ -81,15 +81,17 @@ cat <<'EOF'
 
 === Setup complete ===
 
-Build and install the benchmark:
+1. Apply benchmark preflight system tweaks:
+    sudo bash scripts/preflight_check.sh --fix
+
+2. Build and install the benchmark:
     make
     sudo make install
 
-Then run the experiment across THREE boots (one MAC each):
+3. Run the experiment across THREE boots (one MAC each):
 
     sudo bash scripts/switch_mac.sh selinux  && sudo reboot
     # after reboot:
-    sudo bash scripts/preflight_check.sh     # optional sanity check
     sudo bash scripts/run_experiment.sh
 
     sudo bash scripts/switch_mac.sh apparmor && sudo reboot
